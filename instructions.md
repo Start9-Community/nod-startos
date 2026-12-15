@@ -5,8 +5,7 @@ It can run commands, work with files and browse the web for you.
 
 ## Documentation
 
-- [Nod documentation](https://nod.n8n.io/docs/): using Nod, connecting models and apps.
-- [Nod on GitHub](https://github.com/n8n-io/nod): source code, releases and issues.
+- [Nod documentation](https://nod.n8n.io/docs/) — using Nod, connecting models and apps.
 
 ## What you get on StartOS
 
@@ -48,3 +47,6 @@ and add a token from **Settings → Instance-level MCP** in n8n.
 - **Reset Auth Token** makes a new token and signs out every browser. Use it if the link
   or token may have leaked.
 - Changing the primary URL restarts Nod; sign in again at the new address.
+- The sites Nod browses and downloads from see your server's address. If you publish Nod
+  through a tunnel to keep your home IP private, send its outbound traffic through that
+  tunnel too. If you use the tunnel for another reason, there is nothing to change.

@@ -143,6 +143,8 @@ export const main = sdk.setupMain(async ({ effects }) => {
     'data-sub',
   )
 
+  const workspaceUser = '1000:1000'
+
   return sdk.Daemons.of(effects)
     .addDaemon('postgres', {
       subcontainer: postgresSub,
@@ -165,16 +167,47 @@ export const main = sdk.setupMain(async ({ effects }) => {
     })
     .addOneshot('data-ownership', {
       subcontainer: dataSub,
-      // Not recursive: Nod's bots own their files in the workspaces. -h, because
-      // the AI can swap its own folders for links.
+      // Root may chown the volume mountpoints, never their contents.
       exec: {
-        command: [
-          'sh',
-          '-c',
-          'mkdir -p /nod-data/workspaces /home/node/.local/bin && chown -h 1000:1000 /data /nod-data /nod-data/workspaces /home/node /home/node/.local /home/node/.local/bin',
-        ],
+        fn: async (sub, abort) => {
+          await sub.execFail(
+            [
+              '/usr/bin/chown',
+              '-h',
+              workspaceUser,
+              '/data',
+              '/nod-data',
+              '/home/node',
+            ],
+            { user: 'root', abort },
+          )
+          return {
+            command: ['/usr/bin/mkdir', '-p', '/nod-data/workspaces'],
+            user: workspaceUser,
+          }
+        },
       },
       requires: [],
+    })
+    .addOneshot('workspace-tools', {
+      subcontainer: workspaceSub,
+      // Tool links that resolve to directories in the workspace survive restarts.
+      exec: {
+        command: [
+          '/bin/sh',
+          '-ec',
+          `
+            for path in /home/node/.local /home/node/.local/bin; do
+              if [ -L "$path" ] && [ ! -d "$path" ]; then
+                /usr/bin/rm -- "$path"
+              fi
+            done
+            /usr/bin/mkdir -p /home/node/.local/bin
+          `,
+        ],
+        user: workspaceUser,
+      },
+      requires: ['data-ownership'],
     })
     .addDaemon('workspace', {
       subcontainer: workspaceSub,
@@ -205,7 +238,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
             },
           ),
       },
-      requires: ['data-ownership'],
+      requires: ['workspace-tools'],
     })
     .addDaemon('browser', {
       subcontainer: browserSub,

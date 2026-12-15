@@ -27,18 +27,19 @@
 ## Image and Container Runtime
 
 Three images are built from the pinned `upstream-project` submodule by the Dockerfiles at
-the repository root; PostgreSQL is the stock `postgres:17-alpine` image. All are x86_64 only.
+the repository root; PostgreSQL is the stock Alpine `postgres` image. All are x86_64 only.
 
-| Image       | Source                 | Subcontainer    | Runs                                                      |
-| ----------- | ---------------------- | --------------- | --------------------------------------------------------- |
-| `nod`       | `Dockerfile.server`    | `nod-sub`       | the Nod server, `tsx src/server/index.ts`, as `1000:1500` |
-| `nod`       | `Dockerfile.server`    | `data-sub`      | the `data-ownership` and `ai-engine` oneshots             |
-| `browser`   | `Dockerfile.browser`   | `browser-sub`   | upstream's browser worker, `node /app/worker.mjs`         |
-| `workspace` | `Dockerfile.workspace` | `workspace-sub` | the exec agent, `docker-shim/agent.mjs`, as root          |
-| `postgres`  | `postgres:17-alpine`   | `postgres-sub`  | PostgreSQL, listening on `127.0.0.1` only                 |
+| Image       | Source                 | Subcontainer    | Runs                                                                                 |
+| ----------- | ---------------------- | --------------- | ------------------------------------------------------------------------------------ |
+| `nod`       | `Dockerfile.server`    | `nod-sub`       | the Nod server, `tsx src/server/index.ts`, as `1000:1500`                            |
+| `nod`       | `Dockerfile.server`    | `data-sub`      | the `data-ownership` and `ai-engine` oneshots                                        |
+| `browser`   | `Dockerfile.browser`   | `browser-sub`   | upstream's browser worker, `node /app/worker.mjs`                                    |
+| `workspace` | `Dockerfile.workspace` | `workspace-sub` | the `workspace-tools` oneshot, then the exec agent, `docker-shim/agent.mjs`, as root |
+| `postgres`  | stock `postgres`       | `postgres-sub`  | PostgreSQL, listening on `127.0.0.1` only                                            |
 
 The `nod` daemon starts after `postgres`, `browser` and `workspace` are healthy and the
-`ai-engine` oneshot has finished. That oneshot waits up to two minutes for the engine chosen in
+`ai-engine` oneshot has finished. Before the workspace starts, `workspace-tools` restores `/home/node/.local/bin` as uid 1000,
+replacing any link there that no longer leads to a folder. That oneshot waits up to two minutes for the engine chosen in
 **Connect Local Services** to answer, because Nod checks it only once, as it starts.
 
 ### The stand-in `docker` command
@@ -58,6 +59,9 @@ Users: the main agent runs as 1000, connected apps as 20000-59999 (group 1002), 
 the agent subtracts 98000; bot 18001 and later are refused.
 
 ## Volume and Data Layout
+
+Nod's own data, its workspaces and the browser profile share the `main` volume; the database and
+the package's secrets have a volume each.
 
 | Volume     | Mounted at                                                                       | Holds                                               |
 | ---------- | -------------------------------------------------------------------------------- | --------------------------------------------------- |
@@ -146,6 +150,9 @@ An important **Set Primary URL** task is raised too, and stays until a URL is ch
 
 ## Actions
 
+Nod's own settings cover everything else; these five actions handle sign-in, its address and
+services on this server.
+
 - **Connect to Nod** (`connect`): shows the sign-in link (with a QR code) and the token.
   Creates the token only if none exists, so running it again to sign in another device signs
   nothing out. Safe to repeat.
@@ -164,12 +171,16 @@ An important **Set Primary URL** task is raised too, and stays until a URL is ch
 
 ## Tasks
 
+Two tasks guide the first run.
+
 - **Connect to Nod**, critical: raised while `secrets.json` has no `authToken` (on
   install). Cleared by running the action.
 - **Set Primary URL**, important: raised while no primary URL is stored or the stored one is
   no longer one of the interface's addresses. Cleared by running the action.
 
 ## Health Checks
+
+Nod starts only once the first three pass, in the order the daemons depend on each other.
 
 - **Database**: `pg_isready -U nod`.
 - **Browser**: `/data/control.sock` exists. A failure means the browser worker did not start.
@@ -186,6 +197,8 @@ auth token, the vault key and all workspaces come back with the restore.
 
 ## Limitations and Differences
 
+What differs from running Nod with upstream's Docker setup:
+
 1. Nod's workspace and browser cannot reach the local network or other services (see Outbound
    firewall), and have no IPv6.
 2. Only the primary URL works; every other address of the interface answers 403, and apps
@@ -193,6 +206,8 @@ auth token, the vault key and all workspaces come back with the restore.
 3. Only one AI engine on this server can be the managed model server at a time.
 4. x86_64 only: the workspace image installs a prebuilt x86_64 `rtk` binary.
 5. Analytics are disabled (`NOD_ANALYTICS_ENABLED=false`).
+6. The workspace and browser have no memory, CPU or process limits of their own; upstream's
+   Docker setup caps each. A runaway command can use the whole server's memory.
 
 ---
 
@@ -200,7 +215,7 @@ auth token, the vault key and all workspaces come back with the restore.
 
 ```yaml
 package_id: 'nod'
-image: 'built from upstream-project (nod, browser, workspace) + postgres:17-alpine'
+image: 'built from upstream-project (nod, browser, workspace) + stock postgres'
 architectures: ['x86_64']
 subcontainers:
   ['nod-sub', 'data-sub', 'browser-sub', 'workspace-sub', 'postgres-sub']
