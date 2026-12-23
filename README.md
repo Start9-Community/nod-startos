@@ -208,6 +208,9 @@ What differs from running Nod with upstream's Docker setup:
 5. Analytics are disabled (`NOD_ANALYTICS_ENABLED=false`).
 6. The workspace and browser have no memory, CPU or process limits of their own; upstream's
    Docker setup caps each. A runaway command can use the whole server's memory.
+7. Settings → Privacy & data's expiry of saved tool outputs (off by default) clears the main
+   agent's outputs but not the bots'. Nod's clean-up looks for bot folders owned by uid 100000
+   and up, and bots here run as 2000-19999.
 
 ---
 
